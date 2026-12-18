@@ -20,6 +20,54 @@ bool attempted = false;
 bool valid = false;
 float temperature, humidity;
 
+// Five-minute snapshots in RAM. No writes to the credential sector.
+struct Point { int16_t t; uint8_t h; int8_t signal; uint16_t heap; };
+constexpr unsigned slots=288;
+Point points[slots];
+unsigned head=0, count=0, drops=0, faults=0;
+uint32_t lastPoint=0, lastRetry=0;
+bool connected=true;
+uint32_t uptimeSeconds() { return micros64()/1000000ULL; }
+
+void monitorRoom() {
+  const bool online=WiFi.status()==WL_CONNECTED;
+  if (connected && !online) { ++drops; lastRetry=millis(); }
+  connected=online;
+  if (!online && millis()-lastRetry>=60000 && !Update.isRunning()) {
+    lastRetry=millis();
+    WiFi.reconnect();
+  }
+  bool alarm=!online || (attempted && !valid);
+  digitalWrite(LED_BUILTIN,alarm && (millis()%(online?1500:500)<100) ? LOW : HIGH);
+  const uint32_t now=uptimeSeconds();
+  if (!attempted || (count && now/300==lastPoint/300)) return;
+  lastPoint=now;
+  points[head]={int16_t(valid?lroundf(temperature*10):-999),uint8_t(valid?lroundf(humidity):0),
+                int8_t(online?WiFi.RSSI():-127),uint16_t(ESP.getFreeHeap())};
+  head=(head+1)%slots;
+  if (count<slots) ++count;
+}
+
+void sendHistory() {
+  server.sendHeader("Cache-Control","no-store");
+  if (!server.chunkedResponseModeStart(200,"application/json")) return;
+  server.sendContent("[");
+  String block;
+  block.reserve(540);
+  const uint32_t now=uptimeSeconds();
+  for(unsigned i=0;i<count;++i) {
+    const Point& p=points[(head+slots-count+i)%slots];
+    char line[88];
+    snprintf(line,sizeof(line),"%s[%u,%d,%u,%d,%u]",i?",":"",
+      unsigned(now-lastPoint+(count-1-i)*300),p.t,p.h,p.signal,p.heap);
+    block+=line;
+    if(block.length()>450){server.sendContent(block);block="";yield();}
+  }
+  block+="]";
+  server.sendContent(block);
+  server.chunkedResponseFinalize();
+}
+
 void readSensor() {
   const uint32_t now = millis();
   if (now - lastAttempt < intervalMs) return;
@@ -27,8 +75,10 @@ void readSensor() {
   attempted = true;
   humidity = dht.readHumidity();
   temperature = dht.readTemperature();
+  bool previous=valid;
   valid = temperature >= -40 && temperature <= 80 &&
           humidity >= 0 && humidity <= 100;
+  if (!valid && (previous || !faults)) ++faults;
 }
 
 String jsonSSID() {
@@ -42,10 +92,10 @@ String jsonSSID() {
 }
 
 void sendStatus() {
-  char body[640];
+  char body[768];
   const bool fresh = valid && millis() - lastAttempt < 2 * intervalMs;
   const int size = snprintf(body, sizeof(body),
-    R"({"state":"%s","t":%s,"h":%s,"seconds":%lu,"ip":"%s","ssid":"%s","rssi":%d,"cpu":%u,"heap":%u,"flash":%u,"space":%u,"version":%u,"ota":"%s"})",
+    R"({"state":"%s","t":%s,"h":%s,"seconds":%lu,"ip":"%s","ssid":"%s","rssi":%d,"cpu":%u,"heap":%u,"flash":%u,"space":%u,"version":%u,"ota":"%s","drops":%u,"faults":%u,"reset":"%s","epoch":%lu})",
     fresh ? "ok" : attempted ? "error" : "waiting",
     fresh ? String(temperature, 1).c_str() : "null",
     fresh ? String(humidity, 1).c_str() : "null",
@@ -53,7 +103,7 @@ void sendStatus() {
     WiFi.localIP().toString().c_str(), jsonSSID().c_str(),
     (int)WiFi.RSSI(), (unsigned)ESP.getCpuFreqMHz(), (unsigned)ESP.getFreeHeap(),
     (unsigned)ESP.getFlashChipRealSize(), (unsigned)ESP.getFreeSketchSpace(),
-    (unsigned)VERSION, releases::status);
+    (unsigned)VERSION, releases::status,drops,faults,ESP.getResetReason().c_str(),(unsigned long)time(nullptr));
   if (size < 0 || size >= (int)sizeof(body)) {
     server.send(500, "text/plain", "JSON error");
     return;
@@ -82,6 +132,8 @@ void setup() {
     Serial.println("Missing device settings. Use local installer.");
     while (true) delay(1000);
   }
+  pinMode(LED_BUILTIN,OUTPUT);
+  digitalWrite(LED_BUILTIN,HIGH);
   dht.begin();
   WiFi.mode(WIFI_STA);
   WiFiManager manager;
@@ -102,6 +154,7 @@ void setup() {
     server.send_P(200, PSTR("text/html; charset=utf-8"), dashboard);
   });
   server.on("/api/status", HTTP_GET, sendStatus);
+  server.on("/api/history",HTTP_GET,sendHistory);
   server.on("/restart", HTTP_POST, requestRestart);
   server.on("/check", HTTP_POST, []() {
     if (!server.authenticate(creds.user, creds.web)) {
@@ -129,6 +182,7 @@ void loop() {
   ArduinoOTA.handle();
   server.handleClient();
   readSensor();
+  monitorRoom();
   if (!restarting) releases::poll();
   yield();
 }
