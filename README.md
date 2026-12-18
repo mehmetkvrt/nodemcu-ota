@@ -1,26 +1,23 @@
-# NodeMCU DHT22 OTA
+# NodeMCU DHT22 · V4
 
-ESP8266 NodeMCU firmware with DHT22 readings, existing browser-based OTA upload, ArduinoOTA, and GitHub Release based automatic updates.
+DHT22 veri hattı D2, besleme 3V3 ve ortak GND. Okuma aralığı 2,5 saniye.
+Panel /api/status verisini üç saniyede bir alır. Hatalı ölçümde t ve h null döner.
+Panel ve durum verileri yerel ağda herkese açıktır. HTTP şifreli değildir.
+Yalnızca güvenilir ağda kullanın. İnternete port açmayın.
 
-## Important setup
+## Derleme
 
-Automatic update code must first be installed onto the device using the existing `/update` page or Arduino IDE. The device checks GitHub Releases every 6 hours. When a newer release is published, it downloads `firmware.bin` and installs it. The existing ArduinoOTA and browser updater remain enabled.
+ESP8266 core 3.1.2, WiFiManager 2.0.17, DHT sensor library 1.4.7 ve
+Adafruit Unified Sensor 1.2.0 ile derlendi. Önceki IDE profili NodeMCU 1.0,
+4 MB flash ve 2 MB dosya sistemi. Kartın fiziksel kapasitesini ayrıca doğrulayın.
 
-## Publish a firmware version
+Mevcut firmware/secrets.h dosyasını koruyun. Yeni bir kopyada secrets.h.example
+dosyasından secrets.h oluşturup deneme değerlerini değiştirin. updatePath /update
+kalmalı. portalPassword Wi-Fi kurulum ağına aittir. Ev ağı parolası değildir.
+Kayıtlı ağa bağlanamazsa kurulum portalı 180 saniye açılır ve bağlantı yeniden denenir.
 
-1. Update `VERSION` in `firmware/firmware.ino`.
-2. Commit and push changes to `main`.
-3. Create and push a tag matching the version, for example `v1.0.1`.
-4. GitHub Actions builds the firmware and attaches `firmware.bin` to a GitHub Release.
+    arduino-cli compile --fqbn esp8266:esp8266:nodemcuv2:eesz=4M2M --output-dir .local/out firmware
 
-## Hardware
-
-- DHT22 VDD → 3V3
-- DHT22 DATA → D2
-- DHT22 GND → G
-
-The project preserves the original web dashboard and upload route.
-
-## Security note
-
-Before publishing this repository, change the OTA and web-update passwords in the sketch. Do not use the example passwords on a network you do not trust.
+ArduinoOTA adı ESP8266-Kontrol. Web güncelleme yolu /update.
+Yeniden başlatma panelden, web güncelleme hesabıyla POST üzerinden yapılır.
+Cihaz GitHub üzerinden otomatik güncelleme yapmaz. [Yükleme kontrolü](RELEASING.md)

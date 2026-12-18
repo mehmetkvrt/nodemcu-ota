@@ -1,0 +1,4 @@
+.local/
+firmware/secrets.h
+*.bin
+*.elf
