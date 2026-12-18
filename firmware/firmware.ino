@@ -4,7 +4,8 @@
 #include <WiFiManager.h>
 #include <ArduinoOTA.h>
 #include <DHT.h>
-#include "secrets.h"
+#include "credentials.h"
+#include "releases.h"
 #include "dashboard.h"
 
 DHT dht(D2, DHT22);
@@ -41,17 +42,18 @@ String jsonSSID() {
 }
 
 void sendStatus() {
-  char body[512];
+  char body[640];
   const bool fresh = valid && millis() - lastAttempt < 2 * intervalMs;
   const int size = snprintf(body, sizeof(body),
-    R"({"state":"%s","t":%s,"h":%s,"seconds":%lu,"ip":"%s","ssid":"%s","rssi":%d,"cpu":%u,"heap":%u,"flash":%u,"space":%u})",
+    R"({"state":"%s","t":%s,"h":%s,"seconds":%lu,"ip":"%s","ssid":"%s","rssi":%d,"cpu":%u,"heap":%u,"flash":%u,"space":%u,"version":%u,"ota":"%s"})",
     fresh ? "ok" : attempted ? "error" : "waiting",
     fresh ? String(temperature, 1).c_str() : "null",
     fresh ? String(humidity, 1).c_str() : "null",
     (unsigned long)(micros64() / 1000000ULL),
     WiFi.localIP().toString().c_str(), jsonSSID().c_str(),
     (int)WiFi.RSSI(), (unsigned)ESP.getCpuFreqMHz(), (unsigned)ESP.getFreeHeap(),
-    (unsigned)ESP.getFlashChipRealSize(), (unsigned)ESP.getFreeSketchSpace());
+    (unsigned)ESP.getFlashChipRealSize(), (unsigned)ESP.getFreeSketchSpace(),
+    (unsigned)VERSION, releases::status);
   if (size < 0 || size >= (int)sizeof(body)) {
     server.send(500, "text/plain", "JSON error");
     return;
@@ -61,7 +63,7 @@ void sendStatus() {
 }
 
 void requestRestart() {
-  if (!server.authenticate(webUser, webPassword)) {
+  if (!server.authenticate(creds.user, creds.web)) {
     server.requestAuthentication();
     return;
   }
@@ -76,17 +78,22 @@ void requestRestart() {
 
 void setup() {
   Serial.begin(115200);
+  if (!loadCredentials()) {
+    Serial.println("Missing device settings. Use local installer.");
+    while (true) delay(1000);
+  }
   dht.begin();
   WiFi.mode(WIFI_STA);
   WiFiManager manager;
   manager.setConfigPortalTimeout(180);
-  while (!manager.autoConnect(portalName, portalPassword)) {
+  while (!manager.autoConnect(creds.name, creds.portal)) {
     delay(1000);
   }
   WiFi.setAutoReconnect(true);
   ArduinoOTA.setHostname("ESP8266-Kontrol");
-  ArduinoOTA.setPassword(otaPassword);
+  ArduinoOTA.setPassword(creds.ota);
   ArduinoOTA.begin();
+  releases::begin();
 
   server.collectHeaders("X-Restart");
   server.on("/", HTTP_GET, []() {
@@ -96,7 +103,20 @@ void setup() {
   });
   server.on("/api/status", HTTP_GET, sendStatus);
   server.on("/restart", HTTP_POST, requestRestart);
-  httpUpdater.setup(&server, updatePath, webUser, webPassword);
+  server.on("/check", HTTP_POST, []() {
+    if (!server.authenticate(creds.user, creds.web)) {
+      server.requestAuthentication();
+      return;
+    }
+    if (server.header("X-Restart")!="1" || !provisioned || Update.isRunning()) {
+      server.send(403,"text/plain","Blocked");
+      return;
+    }
+    releases::requested=true;
+    releases::status="Kontrol bekleniyor";
+    server.send(202,"text/plain","OK");
+  });
+  httpUpdater.setup(&server, "/update", creds.user, creds.web);
   server.begin();
 }
 
@@ -109,5 +129,6 @@ void loop() {
   ArduinoOTA.handle();
   server.handleClient();
   readSensor();
+  if (!restarting) releases::poll();
   yield();
 }

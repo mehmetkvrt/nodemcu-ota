@@ -11,7 +11,7 @@ div{padding:7px 0;flex-wrap:wrap}span{overflow-wrap:anywhere}
 p,small{color:#aec3db}button,a{font:inherit;color:white;padding:12px;border:0;border-radius:10px;cursor:pointer;text-decoration:none;background:#245ac3;text-align:center}
 button{background:#793545}footer{flex-wrap:wrap}
 </style>
-<small>ESP8266-Kontrol · V4</small><h1>Ortam takibi</h1>
+<small>ESP8266-Kontrol · <span id="version">…</span></small><h1>Ortam takibi</h1>
 <p id="state" role="status">Bağlanıyor…</p>
 <main><article>Sıcaklık<strong id="t">—</strong></article><article>Nem<strong id="h">—</strong></article></main>
 <section>
@@ -23,6 +23,8 @@ button{background:#793545}footer{flex-wrap:wrap}
 <div>Flash <span id="flash"></span></div>
 <div>Boş yazılım alanı <span id="space"></span></div>
 </section>
+<section><div>GitHub OTA <span id="ota"></span></div>
+<button id="check">Kontrol et ve güncelle</button></section>
 <footer><a href="/update">Yazılımı güncelle</a><button id="restart">Yeniden başlat</button></footer>
 <noscript>Canlı veriler için JavaScript gerekli.</noscript>
 <script>
@@ -40,6 +42,7 @@ async function refresh(){
   set('h',ok?'%'+d.h.toFixed(1):'—');
   set('up',Math.floor(s/86400)+' gün '+Math.floor(s/3600)%24+' sa '+Math.floor(s/60)%60+' dk');
   set('wifi',d.ssid+' · '+d.rssi+' dBm');
+  set('version','V'+d.version);set('ota',d.ota);
   set('ip',d.ip);set('cpu',d.cpu+' MHz');
   for(const k of ['heap','flash','space'])set(k,Math.floor(d[k]/1024)+' KiB');
  }catch{
@@ -54,6 +57,14 @@ document.getElementById('restart').onclick=async()=>{
   if(!r.ok)throw Error();
   set('state','Yeniden başlatılıyor…');
  }catch{alert('Yeniden başlatma doğrulanamadı. Bağlantıyı ve web parolasını kontrol edin.')}
+};
+document.getElementById("check").onclick=async()=>{
+ if(!confirm("Yeni imzalı sürüm varsa yüklensin mi?"))return;
+ try{
+  const r=await fetch("/check",{method:"POST",headers:{"X-Restart":"1"}});
+  if(!r.ok)throw Error();
+  set("ota","Kontrol bekleniyor");
+ }catch{alert("Güncelleme isteği kabul edilmedi.")}
 };
 refresh();
 </script></html>)PAGE";

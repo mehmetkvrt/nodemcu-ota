@@ -1,23 +1,29 @@
-# NodeMCU DHT22 · V4
+# NodeMCU DHT22 · V5
 
-DHT22 veri hattı D2, besleme 3V3 ve ortak GND. Okuma aralığı 2,5 saniye.
-Panel /api/status verisini üç saniyede bir alır. Hatalı ölçümde t ve h null döner.
-Panel ve durum verileri yerel ağda herkese açıktır. HTTP şifreli değildir.
-Yalnızca güvenilir ağda kullanın. İnternete port açmayın.
+ESP8266 NodeMCU 1.0, 4 MB flash, 2 MB dosya sistemi. DHT22 veri hattı D2,
+besleme 3V3 ve ortak GND. Ölçüm aralığı 2,5 saniye. Panel /api/status üzerinden
+sürümü, güncelleme durumunu, sıcaklık ve nemi gösterir.
 
-## Derleme
+**GitHub Releases içindeki firmware.bin yalnızca ilk kurulumu tamamlanmış
+V5 ve sonraki cihazlar içindir. Boş karta veya V3/V4 üzerine yüklemeyin.**
+Kayıtlı ayarlar yoksa herkese açık sürüm ağ servislerini başlatmaz.
 
-ESP8266 core 3.1.2, WiFiManager 2.0.17, DHT sensor library 1.4.7 ve
-Adafruit Unified Sensor 1.2.0 ile derlendi. Önceki IDE profili NodeMCU 1.0,
-4 MB flash ve 2 MB dosya sistemi. Kartın fiziksel kapasitesini ayrıca doğrulayın.
+## Otomatik güncelleme
 
-Mevcut firmware/secrets.h dosyasını koruyun. Yeni bir kopyada secrets.h.example
-dosyasından secrets.h oluşturup deneme değerlerini değiştirin. updatePath /update
-kalmalı. portalPassword Wi-Fi kurulum ağına aittir. Ev ağı parolası değildir.
-Kayıtlı ağa bağlanamazsa kurulum portalı 180 saniye açılır ve bağlantı yeniden denenir.
+Kart açılıştan iki dakika sonra ve ardından saatte bir GitHub Releases üzerindeki
+en son kararlı sürümü sorgular. Paneldeki düğme aynı kontrolü erkenden başlatır.
+İnternet, DNS, NTP ve HTTPS gerekir. Ağ kesintisinde mevcut sürüm çalışır.
+HTTPS bağlantısı ve indirme sırasında tek iş parçacıklı panel kısa süre yanıt vermeyebilir.
+Yalnız daha yüksek sürüm, doğru kart profili, yeterli alan, geçerli RSA imzaları
+ve eşleşen SHA-256 özetiyle güncelleme yapılır. Başarılı yükleme kartı yeniden başlatır.
+Açılmayan bir sürüm için otomatik geri dönüş yoktur.
 
-    arduino-cli compile --fqbn esp8266:esp8266:nodemcuv2:eesz=4M2M --output-dir .local/out firmware
+ArduinoOTA adı ESP8266-Kontrol ve web yolu /update korunur. V5 kurulduktan sonra
+bu iki yol da imzalı yazılım ister. Panel ve durum verileri yerel ağda açıktır.
+Web yönetimi HTTP kullanır. Güvenilir ağda kullanın ve port yönlendirmeyin.
 
-ArduinoOTA adı ESP8266-Kontrol. Web güncelleme yolu /update.
-Yeniden başlatma panelden, web güncelleme hesabıyla POST üzerinden yapılır.
-Cihaz GitHub üzerinden otomatik güncelleme yapmaz. [Yükleme kontrolü](RELEASING.md)
+## Derleme ve yayın
+
+ESP8266 core 3.1.2, WiFiManager 2.0.17, DHT sensor library 1.4.7,
+Adafruit Unified Sensor 1.2.0 ve Arduino CLI 1.3.1 kullanıldı.
+[İlk kurulum ve sürüm yayımlama](RELEASING.md)
