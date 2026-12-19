@@ -69,7 +69,7 @@ static bool fetch(const String& path, Manifest& m, bool image) {
   return installed && !remaining;
 }
 
-static void check() {
+static void check(bool manual) {
   if (!provisioned || ESP.getFlashChipRealSize()!=4194304 ||
       ESP.getFlashChipSize()!=4194304) {status="Kart ayarlarını kontrol edin";return;}
   if (time(nullptr)<1700000000) {status="Saat eşitlenmedi";return;}
@@ -78,6 +78,11 @@ static void check() {
   if (!authentic(m)) {status="Geçersiz sürüm imzası";return;}
   if (m.version<=VERSION) {status="Güncel";return;}
   if (m.size>ESP.getFreeSketchSpace()) {status="OTA alanı yetersiz";return;}
+  if(!rescue::allowed(rescue::record.blocked,m.version,manual)) {
+    status="Tekrar için manuel kontrol gerekli";return;
+  }
+  rescue::arm(m.version);
+  if(!rescue::rtcOK) {status="RTC kayıt hatası";return;}
   if (!fetch(String(F("download/v"))+m.version+F("/firmware.bin"),m,true)) {
     status="İndirme veya doğrulama hatası";
     return;
@@ -95,9 +100,10 @@ static void poll() {
   if (!provisioned || Update.isRunning() || WiFi.status()!=WL_CONNECTED) return;
   const uint32_t elapsed=millis()-lastCheck;
   if (elapsed < (checked ? 3600000UL : 120000UL) && !(requested && elapsed>=15000)) return;
+  const bool manual=requested;
   requested=false;
   checked=true;
   lastCheck=millis();
-  check();
+  check(manual);
 }
 }

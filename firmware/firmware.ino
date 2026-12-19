@@ -5,6 +5,7 @@
 #include <ArduinoOTA.h>
 #include <DHT.h>
 #include "credentials.h"
+#include "recovery.h"
 #include "releases.h"
 #include "dashboard.h"
 
@@ -15,7 +16,7 @@ ESP8266HTTPUpdateServer httpUpdater;
 constexpr uint32_t intervalMs = 2500;
 uint32_t lastAttempt = 0;
 uint32_t restartAt = 0;
-bool restarting = false;
+bool restarting = false, configureWifi=false;
 bool attempted = false;
 bool valid = false;
 float temperature, humidity;
@@ -122,6 +123,7 @@ void requestRestart() {
     return;
   }
   server.send(202, "text/plain", "OK");
+  if (rescue::forced) rescue::resume();
   restarting = true;
   restartAt = millis();
 }
@@ -134,21 +136,41 @@ void setup() {
   }
   pinMode(LED_BUILTIN,OUTPUT);
   digitalWrite(LED_BUILTIN,HIGH);
-  dht.begin();
+  rescue::boot();
+  WiFi.persistent(false);
   WiFi.mode(WIFI_STA);
-  WiFiManager manager;
-  manager.setConfigPortalTimeout(180);
-  while (!manager.autoConnect(creds.name, creds.portal)) {
-    delay(1000);
+  WiFi.begin();
+  uint32_t start=millis();
+  while(!rescue::forced && WiFi.status()!=WL_CONNECTED &&
+        !rescue::timed(millis(),start,45000)) {
+    rescue::button();
+    delay(20);
   }
+  if(rescue::forced || WiFi.status()!=WL_CONNECTED) rescue::openAP();
+  if(!rescue::forced) dht.begin();
   WiFi.setAutoReconnect(true);
   ArduinoOTA.setHostname("ESP8266-Kontrol");
   ArduinoOTA.setPassword(creds.ota);
   ArduinoOTA.begin();
   releases::begin();
+  if(rescue::forced) releases::status="Kurtarma modu";
 
   server.collectHeaders("X-Restart");
   server.on("/", HTTP_GET, []() {
+    if(rescue::active || rescue::forced) {
+      server.sendHeader("Cache-Control","no-store");
+      server.sendHeader("X-Frame-Options","DENY");
+      server.send_P(200,PSTR("text/html; charset=utf-8"),PSTR(
+        "<meta name=viewport content='width=device-width,initial-scale=1'>"
+        "<h2>NodeMCU Kurtarma</h2><p>Yalnız imzalı firmware seçin.</p>"
+        "<p><a href='/update'>Yazılım yükle</a></p>"
+        "<button onclick='go(this,1)'>Wi-Fi ayarla</button> "
+        "<button onclick='go(this,0)'>Normal açılışı dene</button>"
+        "<script>async function go(b,w){let r=await fetch(w?\"/wifi\":\"/restart\","
+        "{method:\"POST\",headers:{\"X-Restart\":\"1\"}});"
+        "b.textContent=r.ok?\"İstek alındı\":\"İstek reddedildi\"}</script>"));
+      return;
+    }
     server.sendHeader("Cache-Control", "no-store");
     server.sendHeader("X-Frame-Options", "DENY");
     server.send_P(200, PSTR("text/html; charset=utf-8"), dashboard);
@@ -156,12 +178,20 @@ void setup() {
   server.on("/api/status", HTTP_GET, sendStatus);
   server.on("/api/history",HTTP_GET,sendHistory);
   server.on("/restart", HTTP_POST, requestRestart);
+  server.on("/wifi",HTTP_POST,[](){
+    if(!server.authenticate(creds.user,creds.web)){server.requestAuthentication();return;}
+    if(!rescue::active || Update.isRunning() || server.header("X-Restart")!="1"){
+      server.send(403,"text/plain","Blocked");return;
+    }
+    server.send(202,"text/plain","OK");
+    configureWifi=true;
+  });
   server.on("/check", HTTP_POST, []() {
     if (!server.authenticate(creds.user, creds.web)) {
       server.requestAuthentication();
       return;
     }
-    if (server.header("X-Restart")!="1" || !provisioned || Update.isRunning()) {
+    if (server.header("X-Restart")!="1" || !provisioned || rescue::active || rescue::forced || Update.isRunning()) {
       server.send(403,"text/plain","Blocked");
       return;
     }
@@ -181,8 +211,25 @@ void loop() {
   }
   ArduinoOTA.handle();
   server.handleClient();
-  readSensor();
-  monitorRoom();
-  if (!restarting) releases::poll();
+  if(restarting || Update.isRunning()) {delay(1);return;}
+  if(configureWifi) {
+    delay(300);
+    server.stop();
+    WiFi.softAPdisconnect(true);
+    WiFiManager manager;
+    manager.setConfigPortalTimeout(180);
+    if(manager.startConfigPortal(creds.name,creds.portal)) rescue::resume();
+    ESP.restart();
+    return;
+  }
+  rescue::tick();
+  if(!rescue::forced && !rescue::active) {
+    readSensor();
+    monitorRoom();
+    if(rescue::healthy && rescue::rtcOK) releases::poll();
+  } else {
+    valid=false;
+    digitalWrite(LED_BUILTIN,millis()%1000<200 ? LOW : HIGH);
+  }
   yield();
 }
