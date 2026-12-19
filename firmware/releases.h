@@ -56,7 +56,7 @@ static bool fetch(const String& path, Manifest& m, bool image) {
   verifier.expected=m.digest;
   size_t remaining=size;
   const uint32_t start=millis();
-  uint8_t chunk[512];
+  uint8_t chunk[128];
   while (remaining && millis()-start<120000) {
     size_t n=std::min(remaining,sizeof(chunk));
     if (stream.readBytes((char*)chunk,n)!=n || Update.write(chunk,n)!=n) break;
@@ -94,16 +94,27 @@ static void begin() {
   Update.installSignature(&hash,&verifier);
   configTime(0,0,"pool.ntp.org","time.cloudflare.com");
   if (!provisioned) status="Otomatik OTA kapalı";
+  else if(rescue::record.checking) status="Kontrol kesildi · elle dene";
 }
 
-static void poll() {
+static void poll(ESP8266WebServer& web) {
   if (!provisioned || Update.isRunning() || WiFi.status()!=WL_CONNECTED) return;
+  if (rescue::record.checking && !requested) return;
   const uint32_t elapsed=millis()-lastCheck;
   if (elapsed < (checked ? 3600000UL : 120000UL) && !(requested && elapsed>=15000)) return;
   const bool manual=requested;
   requested=false;
   checked=true;
   lastCheck=millis();
+  // An interrupted TLS check must not cause a boot loop.
+  rescue::record.checking=1;
+  rescue::save();
+  if(!rescue::rtcOK) {status="RTC kayıt hatası";return;}
+  // Leave memory for TLS instead of queueing panel requests during a download.
+  web.stop();
   check(manual);
+  web.begin();
+  rescue::record.checking=0;
+  rescue::save();
 }
 }

@@ -4,7 +4,7 @@
 // RTC words 0..31 are reserved by eboot. Do not touch EEPROM here.
 namespace rescue {
 struct Record {
-  uint32_t magic, version, starts, blocked, checksum;
+  uint32_t magic, version, starts, blocked, checking, checksum;
 };
 static Record record{};
 static bool forced=false, active=false, healthy=false;
@@ -36,7 +36,7 @@ static void boot() {
   if(!ESP.rtcUserMemoryRead(64,reinterpret_cast<uint32_t*>(&record),sizeof(record)) ||
      record.magic!=marker || record.version!=VERSION ||
      record.checksum!=crc32(&record,offsetof(Record,checksum))) {
-    record={marker,VERSION,0,0,0};
+    record={marker,VERSION,0,0,0,0};
   }
   forced=lockout(record.starts);
   if(!forced) ++record.starts;

@@ -231,7 +231,7 @@ void loop() {
   if(!rescue::forced && !rescue::active) {
     readSensor();
     monitorRoom();
-    if(rescue::healthy && rescue::rtcOK) releases::poll();
+    if(rescue::healthy && rescue::rtcOK) releases::poll(server);
   } else {
     valid=false;
     digitalWrite(LED_BUILTIN,millis()%1000<200 ? LOW : HIGH);
