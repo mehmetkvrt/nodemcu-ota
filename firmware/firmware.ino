@@ -8,6 +8,7 @@
 #include "recovery.h"
 #include "releases.h"
 #include "dashboard.h"
+#include "app_icon.h"
 
 DHT dht(D2, DHT22);
 ESP8266WebServer server(80);
@@ -174,6 +175,10 @@ void setup() {
     server.sendHeader("Cache-Control", "no-store");
     server.sendHeader("X-Frame-Options", "DENY");
     server.send_P(200, PSTR("text/html; charset=utf-8"), dashboard);
+  });
+  server.on("/apple-touch-icon.png", HTTP_GET, []() {
+    server.sendHeader("Cache-Control", "public, max-age=86400");
+    server.send_P(200, PSTR("image/png"), reinterpret_cast<const char*>(appIcon), sizeof(appIcon));
   });
   server.on("/api/status", HTTP_GET, sendStatus);
   server.on("/api/history",HTTP_GET,sendHistory);

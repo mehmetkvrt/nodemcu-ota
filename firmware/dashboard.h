@@ -1,7 +1,10 @@
 #pragma once
 static const char dashboard[] PROGMEM = R"PAGE(<!doctype html>
 <html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Oda · NodeMCU</title>
+<title>Kurt Ev</title>
+<meta name="apple-mobile-web-app-title" content="Kurt Ev">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="180x180" href="/apple-touch-icon.png">
 <style>
 :root{color-scheme:dark;--bg:#101c22;--card:#192b33;--ink:#f0f6f5;--muted:#abc1c8;--a:#78e4c8;--b:#ffc98c;--line:#ffffff19}
 .light{color-scheme:light;--bg:#edf3ef;--card:#fff;--ink:#182c32;--muted:#526971;--a:#006f60;--b:#995214;--line:#16323420}

@@ -16,7 +16,7 @@ if ($Publish) {
 }
 $stage=".local/public-build"
 New-Item -Force -ItemType Directory "$stage/firmware" | Out-Null
-foreach ($file in 'firmware.ino','credentials.h','dashboard.h','recovery.h','trust.h','releases.h','version.h') {
+foreach ($file in 'firmware.ino','credentials.h','dashboard.h','app_icon.h','recovery.h','trust.h','releases.h','version.h') {
   Copy-Item "firmware/$file" "$stage/firmware/"
 }
 if (Test-Path "$stage/firmware/secrets.h") { throw "Unexpected local credentials" }
